@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>escriba - preguntarle a Couchbase en espanol</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="interior">
+    <h1>escriba</h1>
+    <span class="lema">preguntas en espanol, respuestas en SQL++</span>
+    <span class="chip {{ 'vivo' if backend == 'couchbase' else 'falso' }}">
+      base: {{ backend }}
+    </span>
+    <span class="chip {{ 'vivo' if modelo != 'sin clave' else 'falso' }}">
+      modelo: {{ modelo }}
+    </span>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="ejemplos" id="ejemplos">
+      <button type="button">cual es el producto mas caro</button>
+      <button type="button">laptops con 16 GB de ram</button>
+      <button type="button">precio promedio por categoria</button>
+      <button type="button">baja 10% el precio de los audifonos</button>
+      <button type="button">agrega un libro: Rayuela, 70 soles, de Cortazar</button>
+      <button type="button">borra todos los productos de computo</button>
+    </div>
+
+    <div class="hilo" id="hilo">
+      <div class="burbuja">
+        <p class="explicacion">
+          Pregunta por los productos de la vitrina. Te muestro la sentencia
+          SQL++ antes de ejecutarla, y si cambia datos te digo exactamente que
+          documentos va a tocar y te pido confirmacion. Desde el chat no se
+          cambian mas de {{ tope }} documentos a la vez.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <aside>
+    <h2>Coleccion</h2>
+    <div class="tabla-ficha">
+      <b>{{ fuente }}</b>
+      <span>{{ inv.documentos }} documentos</span>
+      <span>campos: {{ inv.raiz | list | sort | join(', ') }}</span>
+    </div>
+    <h2>Atributos por categoria</h2>
+    {% for categoria, campos in inv.por_categoria | dictsort %}
+    <div class="tabla-ficha">
+      <b>{{ categoria }}</b>
+      <span>{{ campos | join(', ') }}</span>
+    </div>
+    {% endfor %}
+  </aside>
+</main>
+
+<footer>
+  Actividad Grupal - Base de Datos II - Universidad Privada de Tacna
+</footer>
+
+<div class="barra">
+  <form id="formulario" autocomplete="off">
+    <input id="caja" name="pregunta" placeholder="Preguntale algo a la vitrina..." required>
+    <button class="principal" id="enviar">Preguntar</button>
+  </form>
+</div>
+
+<script>
+const hilo = document.getElementById("hilo");
+const caja = document.getElementById("caja");
+const enviar = document.getElementById("enviar");
+
+// Contexto para el modelo: preguntas, sentencias y las primeras filas de
+// cada resultado, para que "y de esos, el mas barato" tenga referente.
+const historial = [];
+
+function burbuja(clase) {
+  const d = document.createElement("div");
+  d.className = "burbuja" + (clase ? " " + clase : "");
+  hilo.appendChild(d);
+  d.scrollIntoView({ behavior: "smooth", block: "end" });
+  return d;
+}
+
+function escapar(t) {
+  const d = document.createElement("div");
+  d.textContent = t === null || t === undefined ? "" : (typeof t === "object" ? JSON.stringify(t) : String(t));
+  return d.innerHTML;
+}
+
+function tabla(filas) {
+  if (!filas.length) return '<p class="explicacion">Sin resultados.</p>';
+  if (typeof filas[0] !== "object" || filas[0] === null) {
+    filas = filas.map((v) => ({ valor: v }));
+  }
+  const columnas = [...new Set(filas.flatMap((f) => Object.keys(f)))];
+  const cabecera = columnas.map((c) => `<th>${escapar(c)}</th>`).join("");
+  const cuerpo = filas
+    .map((f) => "<tr>" + columnas.map((c) => `<td>${escapar(f[c])}</td>`).join("") + "</tr>")
+    .join("");
+  return `<div class="tabla-envoltura"><table><thead><tr>${cabecera}</tr></thead><tbody>${cuerpo}</tbody></table></div>`;
+}
+
+function sentencia(d) {
+  const p = d.parametros && Object.keys(d.parametros).length
+    ? `\n-- parametros: ${JSON.stringify(d.parametros)}`
+    : "";
+  return `<div class="etiqueta">SQL++ generado</div><pre>${escapar(d.sentencia + p)}</pre>`;
+}
+
+async function pedir(ruta, cuerpo) {
+  const r = await fetch(ruta, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(cuerpo),
+  });
+  return { ok: r.ok, datos: await r.json() };
+}
+
+function nuevos(d) {
+  return d.campos_nuevos && d.campos_nuevos.length
+    ? `<p class="aviso">Crea atributos que hoy no tiene ningun documento: ${escapar(d.campos_nuevos.join(", "))}.</p>`
+    : "";
+}
+
+function pedirConfirmacion(destino, d) {
+  let detalle = "";
+  if (d.afectados) {
+    detalle =
+      `<div class="etiqueta">Simulacro: documentos que cumplen la condicion</div>` +
+      `<ul class="afectados">` +
+      d.afectados.map((a) => `<li>${escapar(a.nombre)} <code>${escapar(a.id)}</code></li>`).join("") +
+      `</ul>`;
+  } else if (d.documento) {
+    detalle = `<div class="etiqueta">Documento que se va a crear</div><pre class="doc-vista">${escapar(JSON.stringify(d.documento, null, 2))}</pre>`;
+  }
+  destino.innerHTML =
+    (d.explicacion ? `<p class="explicacion">${escapar(d.explicacion)}</p>` : "") +
+    sentencia(d) + detalle + nuevos(d) +
+    `<p class="aviso">Esta sentencia modifica la base (${escapar(d.verbo)}). Revisala antes de confirmar.</p>` +
+    `<div class="acciones"><button class="principal" data-si>Ejecutar</button><button data-no>Cancelar</button></div>`;
+
+  destino.querySelector("[data-no]").onclick = () => {
+    destino.querySelector(".acciones").outerHTML = '<p class="explicacion">Cancelado. No se toco nada.</p>';
+  };
+
+  destino.querySelector("[data-si]").onclick = async () => {
+    destino.querySelectorAll("button").forEach((b) => (b.disabled = true));
+    const { ok, datos } = await pedir("/api/ejecutar", {
+      sentencia: d.sentencia,
+      parametros: d.parametros || {},
+    });
+    destino.querySelector(".acciones").outerHTML = ok
+      ? `<p class="bien">Ejecutado. Documentos tocados: ${escapar(datos.cantidad)}.</p>`
+      : `<p class="malo">${escapar(datos.motivo || datos.error || "No se pudo ejecutar.")}</p>`;
+  };
+}
+
+async function preguntar(texto) {
+  burbuja("mia").innerHTML = `<p class="explicacion">${escapar(texto)}</p>`;
+  const destino = burbuja();
+  destino.innerHTML = '<p class="explicacion">Pensando la consulta...</p>';
+  enviar.disabled = true;
+
+  try {
+    const { ok, datos } = await pedir("/api/preguntar", {
+      pregunta: texto,
+      historial: historial.slice(-6),
+    });
+
+    if (datos.sin_consulta) {
+      destino.innerHTML = `<p class="aviso">${escapar(datos.explicacion)}</p>`;
+    } else if (datos.rechazada) {
+      destino.innerHTML =
+        `<div class="etiqueta">SQL++ generado y rechazado</div><pre>${escapar(datos.sentencia)}</pre>` +
+        `<p class="malo">${escapar(datos.motivo)}</p>`;
+    } else if (!ok && !datos.sentencia) {
+      destino.innerHTML = `<p class="malo">${escapar(datos.error || "Error.")}</p>`;
+    } else if (datos.error) {
+      destino.innerHTML = sentencia(datos) + `<p class="malo">${escapar(datos.error)}</p>`;
+    } else if (datos.confirmar) {
+      pedirConfirmacion(destino, datos);
+    } else {
+      destino.innerHTML =
+        (datos.explicacion ? `<p class="explicacion">${escapar(datos.explicacion)}</p>` : "") +
+        sentencia(datos) + tabla(datos.filas || []);
+    }
+
+    if (datos.sentencia) {
+      historial.push({ rol: "user", texto });
+      historial.push({
+        rol: "model",
+        texto: JSON.stringify({ sentencia: datos.sentencia, filas: (datos.filas || []).slice(0, 5) }),
+      });
+    }
+  } catch (e) {
+    destino.innerHTML = `<p class="malo">No se pudo contactar al servidor.</p>`;
+  } finally {
+    enviar.disabled = false;
+    caja.focus();
+  }
+}
+
+document.getElementById("formulario").onsubmit = (e) => {
+  e.preventDefault();
+  const texto = caja.value.trim();
+  if (!texto) return;
+  caja.value = "";
+  preguntar(texto);
+};
+
+document.getElementById("ejemplos").onclick = (e) => {
+  if (e.target.tagName === "BUTTON") preguntar(e.target.textContent.trim());
+};
+</script>
+</body>
+</html>

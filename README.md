@@ -8,6 +8,7 @@ ensaya primero como lectura para mostrar exactamente qué documentos va a tocar.
 | | |
 |---|---|
 | **Aplicación** | https://escriba-q1gt.onrender.com |
+| **Artículo** | https://dev.to/fernan101002/un-chatbot-sobre-couchbase-el-campo-que-no-existe-no-da-error-26lb |
 | **Base de datos** | Couchbase Capella, `vitrina`.`_default`.`productos` (la de la Actividad 1) |
 | **Modelo** | Gemini 3.5 Flash-Lite, salida JSON estructurada |
 | **Autor** | Luis Fernando Vilca Barrientos |

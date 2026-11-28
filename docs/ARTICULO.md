@@ -1,6 +1,6 @@
 ---
 title: "Un chatbot sobre Couchbase: el campo que no existe no da error"
-published: false
+published: true
 description: "Construí un chatbot que consulta y modifica Couchbase Capella en lenguaje natural. SQL++ se parece tanto a SQL que el modelo lo escribe bien; el peligro está en otra parte: un campo inventado no falla, devuelve vacío."
 tags: couchbase, ai, nosql, devops
 cover_image: ""

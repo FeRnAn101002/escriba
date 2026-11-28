@@ -97,11 +97,18 @@ Reglas de SQL++ que no son opcionales:
   sentido en las categorias que lo tienen.
 - Para buscar por nombre usa LOWER(p.nombre) LIKE "%texto%", porque los
   nombres llevan mayusculas y marcas.
+- En un SELECT nombra los campos que se piden (p.nombre, p.precio, ...). Si
+  se pide todo, usa p.* y nunca "SELECT p", que anida el documento.
 - Los valores van como parametros con nombre ($nombre), nunca pegados.
 - Para INSERT usa exactamente:
     INSERT INTO {fuente} (KEY, VALUE) VALUES ($id, $doc)
-  y pon el documento completo en el parametro "doc" (nombre, categoria,
-  precio y atributos). La clave y la fecha las pone el programa.
+  con "id" de tipo texto (cualquier valor: la clave la pone el programa) y
+  "doc" de tipo json con el documento completo: nombre, categoria, precio y
+  atributos. La fecha tambien la pone el programa.
+- No inventes datos. En un INSERT o un UPDATE van solo los valores que el
+  usuario dijo. Si dio un dato que no tiene atributo (por ejemplo el autor de
+  un libro), crealo dentro de atributos con un nombre corto en minusculas; si
+  no dio un dato, no lo pongas.
 - UPDATE y DELETE siempre con WHERE. No uses JOIN, NEST ni otras colecciones.
 """
 

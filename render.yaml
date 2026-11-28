@@ -25,4 +25,4 @@ services:
       - key: CB_COLLECTION
         value: productos
       - key: GEMINI_MODEL
-        value: gemini-2.5-flash
+        value: gemini-3.5-flash-lite

@@ -57,5 +57,5 @@ def get_settings() -> Settings:
         scope=_var("CB_SCOPE", "_default"),
         collection=_var("CB_COLLECTION", "productos"),
         gemini_key=_var("GEMINI_API_KEY"),
-        gemini_model=_var("GEMINI_MODEL", "gemini-2.5-flash"),
+        gemini_model=_var("GEMINI_MODEL", "gemini-3.5-flash-lite"),
     )

@@ -14,6 +14,7 @@ de parser de prosa.
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -35,7 +36,8 @@ Trabajas sobre esta coleccion, cuyo inventario se acaba de leer de la base:
 Como respondes:
 - "sentencia": una sola sentencia SQL++, sin punto y coma final, con los \
 valores como parametros con nombre ($nombre).
-- "parametros": un objeto con el valor de cada parametro, sin el signo $.
+- "parametros": una lista con un elemento por parametro: su nombre (sin \
+signos), su valor escrito como texto y su tipo (texto, numero, booleano, json).
 - "explicacion": una frase corta, en espanol, diciendo que hace la sentencia.
 - Si la pregunta no se puede responder con estos campos, deja "sentencia" \
 vacia y explica en "explicacion" que campos existen y que se podria \
@@ -46,11 +48,32 @@ ESQUEMA_RESPUESTA = {
     "type": "object",
     "properties": {
         "sentencia": {"type": "string"},
-        "parametros": {"type": "object"},
+        # Una lista y no un objeto: si el esquema declara un objeto sin
+        # propiedades fijas, Gemini lo devuelve vacio. Y los nombres de los
+        # parametros cambian con cada sentencia, asi que no se pueden fijar.
+        "parametros": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "nombre": {"type": "string"},
+                    "valor": {"type": "string"},
+                    "tipo": {
+                        "type": "string",
+                        "enum": ["texto", "numero", "booleano", "json"],
+                    },
+                },
+                "required": ["nombre", "valor", "tipo"],
+            },
+        },
         "explicacion": {"type": "string"},
     },
-    "required": ["sentencia", "explicacion"],
+    "required": ["sentencia", "parametros", "explicacion"],
 }
+
+#: Respuestas que valen un segundo intento: el plan gratuito devuelve 503 en
+#: los picos de demanda y casi siempre el siguiente intento entra.
+_REINTENTABLE = {429, 500, 503}
 
 
 @dataclass(frozen=True)
@@ -84,6 +107,48 @@ def _cuerpo(
     }
 
 
+def _parametros(lista: list[dict[str, Any]]) -> dict[str, Any]:
+    """Convierte la lista que devuelve el modelo en un diccionario con tipos."""
+    salida: dict[str, Any] = {}
+    for elemento in lista:
+        nombre = str(elemento.get("nombre", "")).strip().lstrip("$")
+        valor, tipo = elemento.get("valor", ""), elemento.get("tipo", "texto")
+        if not nombre:
+            continue
+        try:
+            if tipo == "numero":
+                numero = float(valor)
+                valor = int(numero) if numero.is_integer() else numero
+            elif tipo == "booleano":
+                valor = str(valor).strip().lower() in ("true", "si", "1")
+            elif tipo == "json":
+                valor = json.loads(valor)
+        except (TypeError, ValueError) as exc:
+            raise ErrorDelModelo(f"el parametro {nombre} no es un {tipo} valido") from exc
+        salida[nombre] = valor
+    return salida
+
+
+def _pedir(s: Settings, cuerpo: dict[str, Any]) -> httpx.Response:
+    for intento in (1, 2):
+        try:
+            respuesta = httpx.post(
+                URL.format(modelo=s.gemini_model),
+                headers={"x-goog-api-key": s.gemini_key},
+                json=cuerpo,
+                timeout=30,
+            )
+        except httpx.HTTPError as exc:
+            if intento == 2:
+                raise ErrorDelModelo(f"no se pudo hablar con el modelo: {exc}") from exc
+            continue
+        if respuesta.status_code in _REINTENTABLE and intento == 1:
+            time.sleep(1.5)
+            continue
+        return respuesta
+    raise ErrorDelModelo("el modelo no respondio")
+
+
 def traducir(
     s: Settings,
     esquema: str,
@@ -93,16 +158,7 @@ def traducir(
     if not s.modelo_listo:
         raise ErrorDelModelo("falta GEMINI_API_KEY")
 
-    try:
-        respuesta = httpx.post(
-            URL.format(modelo=s.gemini_model),
-            params={"key": s.gemini_key},
-            json=_cuerpo(esquema, pregunta, historial or []),
-            timeout=45,
-        )
-    except httpx.HTTPError as exc:
-        raise ErrorDelModelo(f"no se pudo hablar con el modelo: {exc}") from exc
-
+    respuesta = _pedir(s, _cuerpo(esquema, pregunta, historial or []))
     if respuesta.status_code != 200:
         raise ErrorDelModelo(
             f"el modelo respondio HTTP {respuesta.status_code}: {respuesta.text[:200]}"
@@ -116,6 +172,6 @@ def traducir(
 
     return Propuesta(
         sentencia=(objeto.get("sentencia") or "").strip(),
-        parametros=objeto.get("parametros") or {},
+        parametros=_parametros(objeto.get("parametros") or []),
         explicacion=(objeto.get("explicacion") or "").strip(),
     )

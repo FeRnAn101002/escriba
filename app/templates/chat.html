@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>escriba - preguntarle a Couchbase en espanol</title>
+<title>escriba · pregúntale a Couchbase en español</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -11,7 +11,7 @@
 <header class="top">
   <div class="interior">
     <h1>escriba</h1>
-    <span class="lema">preguntas en espanol, respuestas en SQL++</span>
+    <span class="lema">preguntas en español, respuestas en SQL++</span>
     <span class="chip {{ 'vivo' if backend == 'couchbase' else 'falso' }}">
       base: {{ backend }}
     </span>
@@ -24,34 +24,34 @@
 <main>
   <section>
     <div class="ejemplos" id="ejemplos">
-      <button type="button">cual es el producto mas caro</button>
+      <button type="button">cuál es el producto más caro</button>
       <button type="button">laptops con 16 GB de ram</button>
-      <button type="button">precio promedio por categoria</button>
+      <button type="button">precio promedio por categoría</button>
       <button type="button">baja 10% el precio de los audifonos</button>
-      <button type="button">agrega un libro: Rayuela, 70 soles, de Cortazar</button>
-      <button type="button">borra todos los productos de computo</button>
+      <button type="button">agrega un libro: Rayuela, 70 soles, de Cortázar</button>
+      <button type="button">borra los productos que cuesten más de 100</button>
     </div>
 
     <div class="hilo" id="hilo">
       <div class="burbuja">
         <p class="explicacion">
           Pregunta por los productos de la vitrina. Te muestro la sentencia
-          SQL++ antes de ejecutarla, y si cambia datos te digo exactamente que
-          documentos va a tocar y te pido confirmacion. Desde el chat no se
-          cambian mas de {{ tope }} documentos a la vez.
+          SQL++ antes de ejecutarla, y si cambia datos te digo exactamente qué
+          documentos va a tocar y te pido confirmación. Desde el chat no se
+          cambian más de {{ tope }} documentos a la vez.
         </p>
       </div>
     </div>
   </section>
 
   <aside>
-    <h2>Coleccion</h2>
+    <h2>Colección</h2>
     <div class="tabla-ficha">
       <b>{{ fuente }}</b>
       <span>{{ inv.documentos }} documentos</span>
       <span>campos: {{ inv.raiz | list | sort | join(', ') }}</span>
     </div>
-    <h2>Atributos por categoria</h2>
+    <h2>Atributos por categoría</h2>
     {% for categoria, campos in inv.por_categoria | dictsort %}
     <div class="tabla-ficha">
       <b>{{ categoria }}</b>
@@ -62,12 +62,12 @@
 </main>
 
 <footer>
-  Actividad Grupal - Base de Datos II - Universidad Privada de Tacna
+  Actividad Grupal · Base de Datos II · Universidad Privada de Tacna
 </footer>
 
 <div class="barra">
   <form id="formulario" autocomplete="off">
-    <input id="caja" name="pregunta" placeholder="Preguntale algo a la vitrina..." required>
+    <input id="caja" name="pregunta" placeholder="Pregúntale algo a la vitrina..." required>
     <button class="principal" id="enviar">Preguntar</button>
   </form>
 </div>
@@ -126,7 +126,7 @@ async function pedir(ruta, cuerpo) {
 
 function nuevos(d) {
   return d.campos_nuevos && d.campos_nuevos.length
-    ? `<p class="aviso">Crea atributos que hoy no tiene ningun documento: ${escapar(d.campos_nuevos.join(", "))}.</p>`
+    ? `<p class="aviso">Crea atributos que hoy no tiene ningún documento: ${escapar(d.campos_nuevos.join(", "))}.</p>`
     : "";
 }
 
@@ -134,7 +134,7 @@ function pedirConfirmacion(destino, d) {
   let detalle = "";
   if (d.afectados) {
     detalle =
-      `<div class="etiqueta">Simulacro: documentos que cumplen la condicion</div>` +
+      `<div class="etiqueta">Simulacro: documentos que cumplen la condición</div>` +
       `<ul class="afectados">` +
       d.afectados.map((a) => `<li>${escapar(a.nombre)} <code>${escapar(a.id)}</code></li>`).join("") +
       `</ul>`;
@@ -144,11 +144,11 @@ function pedirConfirmacion(destino, d) {
   destino.innerHTML =
     (d.explicacion ? `<p class="explicacion">${escapar(d.explicacion)}</p>` : "") +
     sentencia(d) + detalle + nuevos(d) +
-    `<p class="aviso">Esta sentencia modifica la base (${escapar(d.verbo)}). Revisala antes de confirmar.</p>` +
+    `<p class="aviso">Esta sentencia modifica la base (${escapar(d.verbo)}). Revísala antes de confirmar.</p>` +
     `<div class="acciones"><button class="principal" data-si>Ejecutar</button><button data-no>Cancelar</button></div>`;
 
   destino.querySelector("[data-no]").onclick = () => {
-    destino.querySelector(".acciones").outerHTML = '<p class="explicacion">Cancelado. No se toco nada.</p>';
+    destino.querySelector(".acciones").outerHTML = '<p class="explicacion">Cancelado. No se tocó nada.</p>';
   };
 
   destino.querySelector("[data-si]").onclick = async () => {
